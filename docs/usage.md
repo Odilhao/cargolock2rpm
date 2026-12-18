@@ -166,8 +166,10 @@ a PR per bump. It currently **skips Rust-bearing packages** after
 `rpmdev-bumpspec` ("vendor tarball must be regenerated manually"), so those
 PRs would be incomplete.
 
-With per-crate vendoring the same flow completes automatically, because
-the spec carries a marked SourceN block that is replaced mechanically:
+With per-crate vendoring the same flow *can* complete automatically
+(guard-tested helper-side; see the note below on adoption status),
+because the spec carries a marked SourceN block that is replaced
+mechanically:
 
 ```rpm
 # BEGIN cargolock2rpm sources
@@ -196,7 +198,13 @@ if grep -q '^# BEGIN cargolock2rpm sources' "$SPEC_FILE"; then
     # per-crate vendoring: regenerate mechanically
     ../path/to/update_rust_package.sh --ci "$pkg" "$NEW_VERSION"
 elif grep -qE 'rust-toolset|%cargo_prep|downloads\.theforeman\.org/vendor/' "$SPEC_FILE"; then
+    # unconverted Rust package: an automated bump would leave the spec
+    # pointing at a stale vendor tarball, so FAIL the job explicitly.
+    # (If upstream prefers a soft skip — letting humans handle these —
+    # replace exit 1 with an explicit skip marker AND make the PR body
+    # carry the warning; do not let the bump finish silently.)
     echo "Rust package not yet converted to per-crate vendoring — vendor tarball must be regenerated manually" >&2
+    exit 1
 fi
 ```
 
@@ -205,6 +213,12 @@ fi
   and — for pushing buildable branches — an authenticated
   `git annex copy --to <remote>` step (plain `git push` moves annex
   pointers only).
+
+Note: everything above is **helper-side CI support plus a suggested
+upstream snippet** — it is not yet an adopted pulpcore-packaging CI
+integration. That requires the actual workflow patch, the
+cargolock2rpm-macros intake into the Foreman COPR/staging, the
+annex-copy path, and validation in the real bump-rpms job.
 
 Guard-tested flow (simulated bump-rpms job): spec with markers for an old
 version + stale manifest + stale crate → `--ci` update → spec block
