@@ -154,13 +154,14 @@ set -ex
 sed -i 's/^license = "\(.*\)"/license = {text = "\1"}/' pyproject.toml
 sed -i '/^license-files/d' pyproject.toml
 %cargolock2rpm_prep
-%cargo_vendor_manifest
 
 
 
 %build
 set -ex
 %pyproject_wheel
+# generate cargo-vendor.txt AFTER the Rust build (guidelines: %build, not %prep)
+%cargo_vendor_manifest
 
 
 %install

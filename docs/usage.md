@@ -82,6 +82,10 @@ BuildRequires:  cargolock2rpm-macros
 %prep
 %autosetup -n foo-%{version}
 %cargolock2rpm_prep
+
+%build
+%pyproject_wheel
+# cargo-vendor.txt is generated AFTER the Rust build (guidelines: %build)
 %cargo_vendor_manifest
 ```
 
@@ -97,6 +101,20 @@ in %prep):
    (same scheme as `cargo vendor`) and the package checksum from the
    manifest (`null` for unverified/git-dep tarballs);
 4. hands off to the stock `%cargo_prep -v vendor`.
+
+### Brew (downstream)
+
+Same `BuildRequires` story as COPR but with a real intake step:
+`cargolock2rpm-macros` is a normal new package (noarch, macro-only — the
+existing `pyproject-rpm-macros` spec is the precedent: install under
+`%{_rpmmacrodir}`, own the macro file in `%files`). Prepare the
+traceability record, add the package via the Stream Snap ticket, and
+ensure the built NVR lands in the Brew build tags for EL9/EL10 **before**
+any converted consumer build. Consumers `BuildRequire` both
+`cargolock2rpm-macros` and `rust-toolset` (the custom macro expands to
+`%cargo_prep`, which rust-toolset provides). Brew remains unverified
+until a converted consumer scratch-builds there — do not assume COPR
+parity for tag inheritance or buildroot contents.
 
 ### Scratch builds (obal)
 

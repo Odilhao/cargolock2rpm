@@ -138,7 +138,10 @@ def write_outputs(result: GenerationResult, output_dir: str | Path, *, pkg_name:
     manifest_name = f"{pkg_name}-{pkg_version}-cargo-checksums.txt"
     prep = (
         "# cargolock2rpm: assemble vendor/ from the per-crate Sources\n"
+        "# %prep:\n"
         "%cargolock2rpm_prep\n"
+        "# %build (after the Rust build, e.g. %pyproject_wheel):\n"
+        "# %cargo_vendor_manifest\n"
     )
 
     written: list[Path] = []
