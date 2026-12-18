@@ -1,0 +1,79 @@
+# Example workflow: update a Rust-bearing package in a Foreman packaging
+# repo with per-crate vendoring, then run obal scratch builds.
+#
+# This mirrors the npm2rpm-driven npm update CI in foreman-packaging: on a
+# new upstream release (or manually), regenerate the packaging artifacts,
+# fetch + annex the crates, commit, and validate with scratch builds.
+#
+# Prereqs (as repo secrets/variables):
+#   PACKAGING_REPO       e.g. theforeman/pulpcore-packaging (or a fork)
+#   COPR_LOGIN/COPR_TOKEN  copr credentials for obal scratch
+#   a deploy key or token with push access to the packaging repo
+
+name: update-rust-package
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: 'Package to update (e.g. python-pydantic-core)'
+        required: true
+      version:
+        description: 'New upstream version'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    container: rockylinux:9
+    steps:
+      - name: Install tooling
+        run: |
+          dnf -y install epel-release
+          dnf -y install git git-annex python3.12-pip curl tar obal
+
+      - name: Checkout cargolock2rpm
+        uses: actions/checkout@v4
+        with:
+          path: cargolock2rpm
+
+      - name: Install cargolock2rpm
+        run: pip3.12 install ./cargolock2rpm
+
+      - name: Checkout packaging repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PACKAGING_REPO || github.repository }}
+          ref: rpm/develop
+          path: packaging
+          ssh-key: ${{ secrets.PACKAGING_DEPLOY_KEY }}
+
+      - name: Update package artifacts
+        working-directory: packaging
+        run: |
+          git config user.name "cargolock2rpm bot"
+          git config user.email "packaging@theforeman.org"
+          git checkout -b cargolock2rpm/${{ inputs.package }}-${{ inputs.version }}
+          ../cargolock2rpm/scripts/update_rust_package.sh \
+            ${{ inputs.package }} ${{ inputs.version }}
+
+      # The helper prints manual spec-merge TODOs; for full automation,
+      # extend it with a spec-patcher (sources.inc merge is mechanical —
+      # see tests/test_generator.py for the deterministic format).
+
+      - name: Commit
+        working-directory: packaging
+        run: |
+          git add -A
+          git commit -m "Update ${{ inputs.package }} to ${{ inputs.version }} via cargolock2rpm" || true
+          git push origin cargolock2rpm/${{ inputs.package }}-${{ inputs.version }}
+
+      - name: obal scratch build
+        working-directory: packaging
+        env:
+          COPR_LOGIN: ${{ secrets.COPR_LOGIN }}
+          COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
+        run: obal scratch ${{ inputs.package }}
