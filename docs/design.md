@@ -94,13 +94,27 @@ cargolock2rpm verify [--dir DIR]
 ### Prep-time integrity
 
 `cargolock2rpm fetch` verifies bytes at download time; `%cargolock2rpm_prep`
-re-verifies each `.crate` against `cargo-checksums.txt` (`sha256sum -c`) and
-writes `vendor/<name>-<version>/.cargo-checksum.json` as
-`{"files":{},"package":"<sha256>"}` (empty files-map: cargo skips per-file
-verification; `package` matches Cargo.lock, which is what cargo verifies for
-registry sources — same scheme `cargo vendor` writes for non-registry
-sources). Git-dep tarballs get `"package":null`. **To validate in M4** with
-a real `cargo build --offline` + mock/obal scratch build.
+re-verifies each `.crate` against `cargo-checksums.txt` (`sha256sum -c`)
+**before unpacking**, then untars it and writes
+`vendor/<name>-<version>/.cargo-checksum.json` with a **full per-file sha256
+map** exactly like `cargo vendor` emits (computed at prep time from the
+verified tree; the manifest stays small and diffable) plus the
+`package` checksum from Cargo.lock, or `null` for checksum-less git-dep
+tarballs.
+
+**Validated (M3 gate, cargo 1.98):** assembled tree passes
+`cargo check --offline --locked`; the generated `.cargo-checksum.json` files
+maps are identical to `cargo vendor`'s (strict superset — cargo omits
+`.gitignore`/`.gitattributes`, we verify them too); wrong `package` shas are
+rejected by cargo; `cargo tree --offline` (`%cargo_vendor_manifest` path)
+works over the assembled tree.
+
+**EL9/EL10 provide `%cargo_vendor_manifest` and `cargo_vendor.attr`**
+(verified c9s/c10s), which generates automatic
+`Provides: bundled(crate(...))` from a `%license cargo-vendor.txt`. Specs
+should therefore use `%cargo_vendor_manifest` + `%license cargo-vendor.txt`
+as the primary bundling-metadata path; `provides.inc` is the fallback for
+targets without those macros.
 
 ## The macros package
 
@@ -229,10 +243,10 @@ A reusable workflow example ships in `.github/workflows/` (M5).
 
 ## Open items to settle during M3/M4
 
-1. cargo accepting `{"files":{},"package":"sha"}` for registry crates
-   (prototype locally with cargo 1.98, then mock/obal).
-2. `%cargo_vendor_manifest` (`cargo tree --offline`) over the assembled
-   vendor dir — required by Fedora policy if we ship `cargo-vendor.txt`.
+1. ~~empty files-map acceptance~~ — resolved: full per-file maps are
+   generated at prep time; validated against `cargo vendor` output.
+2. ~~`%cargo_vendor_manifest` over assembled vendor~~ — validated
+   (`cargo tree --offline` works).
 3. RPM Provides version escaping for pre-release semver (`1.0.0-beta.1`).
 4. Where `cargolock2rpm-macros` is hosted long-term (this repo → propose to
    foreman-packaging/pulpcore-packaging; scratch-buildable SRPM in-repo for
