@@ -1,0 +1,13 @@
+# pi agent harness / goal state
+.pi/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+# scratch
+/tmp/
