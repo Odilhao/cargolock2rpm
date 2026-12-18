@@ -59,8 +59,9 @@ SRC_URL=${SRC_URL//\%\{version\}/$VERSION}
 case "$SRC_URL" in
     http://*|https://*) ;;
     *) echo "could not resolve Source0 URL for $PACKAGE (got: $SRC_URL); expand spec macros manually" >&2
-       echo "falling back: pass the sdist URL via SRC_URL env var" >&2
-       [ -n "${SRC_URL_ENV:-}" ] || exit 1
+       echo "or pass the sdist URL via the SRC_URL env var" >&2
+       [ -n "${SRC_URL:-}" ] || [ -n "${SRC_URL_ENV:-}" ] || exit 1
+       SRC_URL="${SRC_URL:-$SRC_URL_ENV}"
        ;;
 esac
 
@@ -68,15 +69,16 @@ esac
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 echo "==> fetching sdist: $SRC_URL"
-curl -sL "$SRC_URL" -o "$WORK/sdist.tar"
+curl -fsL "$SRC_URL" -o "$WORK/sdist.tar"
 if tar -tzf "$WORK/sdist.tar" > /dev/null 2>&1; then
-    TAR_LIST="tar -tzf"; TAR_EXTRACT="tar -xzf"
+    LOCK_PATH=$(tar -tzf "$WORK/sdist.tar" | grep -E '(^|/)Cargo.lock$' | head -1)
+    [ -n "$LOCK_PATH" ] || { echo "no Cargo.lock in sdist" >&2; exit 1; }
+    tar -xzf "$WORK/sdist.tar" -C "$WORK" "$LOCK_PATH"
 else
-    TAR_LIST="tar -tf"; TAR_EXTRACT="tar -xf"
+    LOCK_PATH=$(tar -tf "$WORK/sdist.tar" | grep -E '(^|/)Cargo.lock$' | head -1)
+    [ -n "$LOCK_PATH" ] || { echo "no Cargo.lock in sdist" >&2; exit 1; }
+    tar -xf "$WORK/sdist.tar" -C "$WORK" "$LOCK_PATH"
 fi
-LOCK_PATH=$($TAR_LIST -f "$WORK/sdist.tar" | grep -E '(^|/)Cargo.lock$' | head -1)
-[ -n "$LOCK_PATH" ] || { echo "no Cargo.lock in sdist" >&2; exit 1; }
-$TAR_EXTRACT -f "$WORK/sdist.tar" -C "$WORK" "$LOCK_PATH"
 LOCKFILE="$WORK/$LOCK_PATH"
 echo "==> using $LOCKFILE"
 

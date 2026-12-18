@@ -5,6 +5,14 @@
 # review the conversion before anything merges. Treat as reference for a
 # future npm2rpm-style CI (which automates the spec merge mechanically).
 #
+# ANNEX PREREQUISITE: `git annex add` + `git push` transfers only the annex
+# POINTERS. The .crate content itself must reach the configured annex
+# remote (e.g. `git annex copy --to <remote>` or a `git annex sync
+# --content` step) with authenticated, approved access before anyone can
+# clone-and-build from the pushed branch. This example does NOT include
+# such a step; add one (or run it manually) before treating the pushed
+# branch as buildable by others.
+#
 # On a manual trigger: update a Rust-bearing package in a Foreman
 # packaging repo with per-crate vendoring, push a branch, and optionally
 # run obal scratch builds.
@@ -83,7 +91,9 @@ jobs:
       # INCOMPLETE by design. A human finishes the spec integration, then
       # opens the PR. This workflow does not open PRs.
 
-      - name: Commit and push branch (no PR)
+      - name: Commit and push branch (no PR, annex POINTERS only)
+        # .crate content does NOT reach the annex remote here — see the
+        # ANNEX PREREQUISITE note at the top of this file.
         working-directory: packaging
         run: |
           git add -A
