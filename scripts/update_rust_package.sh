@@ -6,20 +6,35 @@
 # EXAMPLE / PILOT tooling — the spec SourceN merge and %prep integration
 # remain manual (printed as TODOs); this script stages everything else.
 #
-# Usage: update_rust_package.sh <package> <version> [mode]
+# Usage: update_rust_package.sh [--ci] <package> <version> [mode]
 #
 #   mode: update (default) | scratch
 #         update  - regenerate artifacts, fetch crates, annex (no commit;
-#                   review the printed TODOs, then commit yourself)
+#                   see the printed TODOs if the spec is not yet converted)
 #         scratch - also run `obal scratch <package>`
+#
+#   --ci: fully automated mode for packages ALREADY converted to per-crate
+#         vendoring (spec carries '# BEGIN cargolock2rpm sources' markers).
+#         Runs cargolock2rpm update-spec for the mechanical SourceN merge,
+#         removes stale sources, and stages everything for the caller to
+#         commit (CI workflows commit via their own PR machinery, like
+#         pulpcore-packaging's generate-package-list.yml bump-rpms job).
+#         Fails loudly if the spec lacks the markers — first-time
+#         conversion stays a manual/pilot operation.
 #
 # Environment:
 #   CARGOLOCK2RPM  path to the cargolock2rpm CLI (default: from PATH)
 #
 # Example:
 #   scripts/update_rust_package.sh python-pydantic-core 2.50.5
+#   scripts/update_rust_package.sh --ci python-pydantic-core 2.50.5
 set -euo pipefail
 
+CI_MODE=0
+if [ "${1:-}" = "--ci" ]; then
+    CI_MODE=1
+    shift
+fi
 PACKAGE=$1
 VERSION=$2
 MODE=${3:-update}
@@ -99,22 +114,54 @@ echo "==> using $LOCKFILE"
 "$CARGOLOCK2RPM" fetch "$PACKAGE_DIR/$PACKAGE-$VERSION-cargo-checksums.txt" \
     --dir "$PACKAGE_DIR" --lockfile "$LOCKFILE"
 
-# 4. stage: manifest to git index, crates to annex (no commit — see TODOs)
+ABS_SPEC_FILE="$PWD/$SPEC_FILE"
 cd "$PACKAGE_DIR"
-git add "$PACKAGE-$VERSION-cargo-checksums.txt"
-find . -maxdepth 1 -name '*.crate' -exec git annex add {} +
 
-echo ""
-echo "Artifacts written to $PACKAGE_DIR:"
-ls -1 "$PACKAGE-$VERSION-cargo-checksums.txt" sources.inc prep.snippet 2>/dev/null
-echo ""
-echo "TODO before committing (manual spec integration):"
-echo "  1. merge sources.inc Source lines into $SPEC_FILE"
-echo "  2. ensure %prep calls %cargolock2rpm_prep (+ %cargo_vendor_manifest)"
-echo "  3. BuildRequires: rust-toolset cargolock2rpm-macros"
-echo "  4. %files: %license cargo-vendor.txt"
-echo "  5. audit License: against the generated vendor set"
-echo "  6. git add $SPEC_FILE && git commit"
+if [ "$CI_MODE" = "1" ]; then
+    # ---- fully automated path for converted packages ----
+    # 4a. mechanical SourceN merge via the spec markers
+    "$CARGOLOCK2RPM" update-spec --spec "$ABS_SPEC_FILE" \
+        --lockfile "$LOCKFILE" --name "$PACKAGE" --version "$VERSION"
+
+    # 4b. remove stale sources from the previous version: every
+    #     old manifest, and every .crate not listed in the new one
+    NEW_MANIFEST="$PACKAGE-$VERSION-cargo-checksums.txt"
+    for old in *-cargo-checksums.txt; do
+        [ "$old" = "$NEW_MANIFEST" ] || git rm -q --ignore-unmatch -- "$old"
+    done
+    awk '{print $2}' "$NEW_MANIFEST" | sort > "$WORK/keep.txt"
+    for old in *.crate; do
+        grep -qx "$old" "$WORK/keep.txt" || git rm -q --ignore-unmatch -- "$old"
+    done
+
+    # 4c. stage everything for the CI caller to commit; drop transient
+    #     artifacts from the generator (the spec was updated directly)
+    git add "$NEW_MANIFEST" "$ABS_SPEC_FILE"
+    rm -f sources.inc provides.inc prep.snippet
+    find . -maxdepth 1 -name '*.crate' -exec git annex add {} +
+    echo ""
+    echo "CI mode: staged spec + manifest + crates for $PACKAGE $VERSION"
+    echo "Caller (CI workflow) is responsible for committing / opening the PR."
+    echo "NOTE: git push moves annex POINTERS only; the annex remote needs"
+    echo "      the content (git annex copy / sync --content) before the"
+    echo "      branch is buildable by others."
+else
+    # ---- interactive path: stage + print manual TODOs ----
+    git add "$PACKAGE-$VERSION-cargo-checksums.txt"
+    find . -maxdepth 1 -name '*.crate' -exec git annex add {} +
+    echo ""
+    echo "Artifacts written to $PACKAGE_DIR:"
+    ls -1 "$PACKAGE-$VERSION-cargo-checksums.txt" sources.inc prep.snippet 2>/dev/null
+    echo ""
+    echo "TODO before committing (manual spec integration):"
+    echo "  1. merge sources.inc Source lines into $SPEC_FILE (or add the"
+    echo "     '# BEGIN/END cargolock2rpm sources' markers and use --ci)"
+    echo "  2. ensure %prep calls %cargolock2rpm_prep (+ %cargo_vendor_manifest)"
+    echo "  3. BuildRequires: rust-toolset cargolock2rpm-macros"
+    echo "  4. %files: %license cargo-vendor.txt"
+    echo "  5. audit License: against the generated vendor set"
+    echo "  6. git add $SPEC_FILE && git commit"
+fi
 
 if [ "$MODE" = "scratch" ]; then
     echo "==> obal scratch $PACKAGE"

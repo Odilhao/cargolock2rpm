@@ -157,6 +157,60 @@ Notes:
   changed, one spec Source line changed — trivially reviewable and
   CVE-triage friendly.
 
+## CI integration (generate-package-list.yml style)
+
+pulpcore-packaging's `Update Lib Packages` workflow
+(`.github/workflows/generate-package-list.yml`) resolves which packages
+need updates and runs `update_packages.sh` per package in a matrix, opening
+a PR per bump. It currently **skips Rust-bearing packages** after
+`rpmdev-bumpspec` ("vendor tarball must be regenerated manually"), so those
+PRs would be incomplete.
+
+With per-crate vendoring the same flow completes automatically, because
+the spec carries a marked SourceN block that is replaced mechanically:
+
+```rpm
+# BEGIN cargolock2rpm sources
+Source1: https://static.crates.io/crates/ahash/ahash-0.8.12.crate
+...
+Source{last}: %{name}-%{version}-cargo-checksums.txt
+# END cargolock2rpm sources
+```
+
+Integration pieces (all shipped here):
+
+* `cargolock2rpm update-spec --spec <spec> --lockfile <Cargo.lock> --name
+  <pkg> --version <ver>` — replaces the marked block from a fresh
+  Cargo.lock resolution; fails loudly if the markers are missing
+  (first-time conversion stays a manual/pilot operation).
+* `scripts/update_rust_package.sh --ci <pkg> <ver>` — the full
+  `update_packages.sh` rust branch, run from the packaging repo root:
+  resolves the sdist URL, extracts `Cargo.lock`, runs `generate` +
+  `update-spec` + `fetch`, removes stale manifests/crates no longer in the
+  lockfile, and stages spec + manifest + annexed crates. No commit — the
+  CI workflow commits via its own PR machinery.
+* Suggested upstream change to `update_packages.sh` (replacing the skip):
+
+```bash
+if grep -q '^# BEGIN cargolock2rpm sources' "$SPEC_FILE"; then
+    # per-crate vendoring: regenerate mechanically
+    ../path/to/update_rust_package.sh --ci "$pkg" "$NEW_VERSION"
+elif grep -qE 'rust-toolset|%cargo_prep|downloads\.theforeman\.org/vendor/' "$SPEC_FILE"; then
+    echo "Rust package not yet converted to per-crate vendoring — vendor tarball must be regenerated manually" >&2
+fi
+```
+
+* Job prerequisites in `generate-package-list.yml`'s `bump-rpms` matrix:
+  `git-annex` (already installed there), `pip install cargolock2rpm`,
+  and — for pushing buildable branches — an authenticated
+  `git annex copy --to <remote>` step (plain `git push` moves annex
+  pointers only).
+
+Guard-tested flow (simulated bump-rpms job): spec with markers for an old
+version + stale manifest + stale crate → `--ci` update → spec block
+replaced, stale sources removed, 101 crates staged, spec/manifest/annex
+ready for commit — zero manual spec edits.
+
 ## Testing this repo
 
 ```console

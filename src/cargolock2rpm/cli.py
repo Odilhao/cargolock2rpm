@@ -9,6 +9,7 @@ from pathlib import Path
 from . import __version__
 from .fetch import fetch, verify
 from .generator import GitDepOverride, generate, write_outputs
+from .spec import update_spec_sources
 
 
 def _git_dep(spec: str) -> tuple[str, GitDepOverride]:
@@ -67,6 +68,13 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Cargo.lock used to derive exact download URLs (recommended: "
                         "crate versions may contain hyphens, e.g. wasi '0.14.2+wasi-0.2.4')")
 
+    u = sub.add_parser("update-spec", help="update the marked SourceN block in an already-converted spec (CI automation)")
+    u.add_argument("--spec", required=True, help="path to the .spec file carrying the cargolock2rpm markers")
+    u.add_argument("--lockfile", "-l", required=True, help="Cargo.lock of the new version")
+    u.add_argument("--name", required=True, help="RPM-ish package name")
+    u.add_argument("--version", required=True, help="new package version")
+    u.add_argument("--first-source", type=int, default=1, help="first SourceN index (default: 1)")
+
     v = sub.add_parser("verify", help="verify an existing directory of .crate files against a manifest")
     v.add_argument("manifest", help="path to *-cargo-checksums.txt")
     v.add_argument("--dir", "-d", default=".", help="directory holding the .crate files (default: .)")
@@ -104,6 +112,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "fetch":
         ensured = fetch(args.manifest, target_dir=args.dir, lockfile=args.lockfile)
         print(f"fetched/verified {len(ensured)} files")
+        return 0
+
+    if args.command == "update-spec":
+        result = generate(
+            args.lockfile,
+            pkg_name=args.name,
+            pkg_version=args.version,
+            first_source=args.first_source,
+        )
+        changed = update_spec_sources(args.spec, result.sources)
+        print("spec updated" if changed else "spec already up to date")
+        for warning in result.warnings:
+            print(f"warning: {warning}", file=sys.stderr)
         return 0
 
     if args.command == "verify":

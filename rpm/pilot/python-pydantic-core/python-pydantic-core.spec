@@ -16,6 +16,7 @@ Summary:        Data validation using Python type hints
 License:        MIT
 URL:            https://github.com/pydantic/pydantic/
 Source0:        https://files.pythonhosted.org/packages/source/p/%{srcname}/%{srcname}-%{version}.tar.gz
+# BEGIN cargolock2rpm sources
 Source1: https://static.crates.io/crates/ahash/ahash-0.8.12.crate
 Source2: https://static.crates.io/crates/aho-corasick/aho-corasick-1.1.3.crate
 Source3: https://static.crates.io/crates/arrayvec/arrayvec-0.7.8.crate
@@ -118,6 +119,7 @@ Source99: https://static.crates.io/crates/zerovec/zerovec-0.10.4.crate
 Source100: https://static.crates.io/crates/zerovec-derive/zerovec-derive-0.10.3.crate
 Source101: https://static.crates.io/crates/zmij/zmij-1.0.6.crate
 Source102: python-pydantic-core-2.50.4-cargo-checksums.txt
+# END cargolock2rpm sources
 ## cd /tmp && tar xzf pydantic_core-2.46.4.tar.gz && cd pydantic_core-2.46.4
 ## cargo vendor-filterer --all-features --platform=x86_64-unknown-linux-gnu
 ## tar czf ../pydantic_core-2.46.4-vendor.tar.gz vendor/

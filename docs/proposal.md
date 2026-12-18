@@ -140,10 +140,17 @@ none of these are done yet:
    * `%prep`: `%cargolock2rpm_prep` + `%cargo_vendor_manifest`;
    * `%files`: `%license cargo-vendor.txt`;
    * aggregate `License:` from the per-crate audit.
-4. **Automation parity with npm2rpm:** `scripts/update_rust_package.sh`
-   (add_npm_package.sh analog) and an example GitHub Actions workflow are
-   in the repo; update_packages.sh can stop skipping Rust packages that
-   carry `*-cargo-checksums.txt`.
+4. **Automation parity with npm2rpm, integrated at the CI level:** the
+   existing `Update Lib Packages` workflow (generate-package-list.yml →
+   update_packages.sh matrix → PR per bump) can stop skipping converted
+   Rust packages entirely. The spec carries a `# BEGIN/END cargolock2rpm
+   sources` marker block that `cargolock2rpm update-spec` replaces
+   mechanically from the new version's Cargo.lock, and
+   `scripts/update_rust_package.sh --ci` is the drop-in rust branch for
+   update_packages.sh (regenerates artifacts, removes stale sources,
+   stages spec + manifest + annexed crates; no manual spec edits).
+   Guard-tested with a simulated bump-rpms job; see docs/usage.md
+   "CI integration". Unconverted packages keep the current skip.
 5. **Staged follow-up matrix:** (a) install/repoclosure tests on the
    staging repos; (b) uv-scale prototype (~500 Sources); (c) git-dep
    handling design; (d) license-text packaging.
