@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Generate per-crate RPM Source lists and vendor metadata from a Cargo.lock"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "GPL-2.0-or-later" }
+license = { text = "GPL-3.0-or-later" }
 authors = [{ name = "Odilon Sousa", email = "osousa@redhat.com" }]
 keywords = ["rpm", "packaging", "rust", "cargo", "vendor", "git-annex"]
 

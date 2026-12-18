@@ -63,6 +63,9 @@ def build_parser() -> argparse.ArgumentParser:
     f = sub.add_parser("fetch", help="download .crate files listed in a cargo-checksums.txt")
     f.add_argument("manifest", help="path to *-cargo-checksums.txt")
     f.add_argument("--dir", "-d", default=".", help="directory to download into (default: .)")
+    f.add_argument("--lockfile", "-l", default=None,
+                   help="Cargo.lock used to derive exact download URLs (recommended: "
+                        "crate versions may contain hyphens, e.g. wasi '0.14.2+wasi-0.2.4')")
 
     v = sub.add_parser("verify", help="verify an existing directory of .crate files against a manifest")
     v.add_argument("manifest", help="path to *-cargo-checksums.txt")
@@ -99,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "fetch":
-        ensured = fetch(args.manifest, target_dir=args.dir)
+        ensured = fetch(args.manifest, target_dir=args.dir, lockfile=args.lockfile)
         print(f"fetched/verified {len(ensured)} files")
         return 0
 
