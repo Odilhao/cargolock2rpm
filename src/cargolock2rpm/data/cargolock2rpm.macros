@@ -56,12 +56,12 @@ for src in %{sources}; do\
                     awk '{ sha = $1; $1 = ""; sub(/^ +/, ""); f = $0;\
                            sub(/^\.\//, "", f); gsub(/\\/, "\\\\", f);\
                            gsub(/"/, "\\\"", f);\
-                           printf "\"%s\":\"%s\",\n", f, sha }'\
+                           printf "\"%%s\":\"%%s\",\n", f, sha }'\
             )\
             if [ -n "$sha" ]; then\
-                printf '{"files":{%s},"package":"%s"}\n' "${files%,*}" "$sha" > "vendor/$base/.cargo-checksum.json"\
+                printf '{"files":{%%s},"package":"%%s"}\n' "${files%%,*}" "$sha" > "vendor/$base/.cargo-checksum.json"\
             else\
-                printf '{"files":{%s},"package":null}\n' "${files%,*}" > "vendor/$base/.cargo-checksum.json"\
+                printf '{"files":{%%s},"package":null}\n' "${files%%,*}" > "vendor/$base/.cargo-checksum.json"\
             fi\
             ;;\
     esac\

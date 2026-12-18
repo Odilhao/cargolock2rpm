@@ -1,0 +1,28 @@
+# See the documentation for more information:
+# https://packit.dev/docs/configuration/
+
+specfile_path: rpm/cargolock2rpm-macros.spec
+release_suffix: "{PACKIT_PROJECT_VERSION}"
+
+upstream_package_name: cargolock2rpm
+downstream_package_name: cargolock2rpm-macros
+
+actions:
+  create-archive:
+    - bash -c 'V=$(grep -m1 "^Version:" rpm/cargolock2rpm-macros.spec | awk "{print \$2}"); git archive --format=tar.gz --prefix=cargolock2rpm-$V/ -o cargolock2rpm-$V.tar.gz HEAD'
+    - bash -c 'ls -1t cargolock2rpm-*.tar.gz | head -n1'
+
+jobs:
+  - job: copr_build
+    trigger: pull_request
+    targets:
+      - rhel-9-x86_64
+      - rhel-10-x86_64
+
+  - job: copr_build
+    trigger: release
+    owner: 'odilhao'
+    project: 'cargolock2rpm'
+    targets:
+      - rhel-9-x86_64
+      - rhel-10-x86_64

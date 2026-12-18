@@ -12,6 +12,9 @@ license = { text = "GPL-3.0-or-later" }
 authors = [{ name = "Odilon Sousa", email = "osousa@redhat.com" }]
 keywords = ["rpm", "packaging", "rust", "cargo", "vendor", "git-annex"]
 
+[project.urls]
+Homepage = "https://github.com/Odilhao/cargolock2rpm"
+
 [project.scripts]
 cargolock2rpm = "cargolock2rpm.cli:main"
 

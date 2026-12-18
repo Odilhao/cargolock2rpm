@@ -61,6 +61,8 @@ def extract() -> str:
     script = "\n".join(lines)
     script = script.replace("%{sources}", "$(sources)")
     script = script.replace("%cargo_prep -v vendor", "cargo_prep_v")
+    # emulate rpm expansion of the macro body: %% becomes %
+    script = script.replace("%%", "%")
     return PROLOGUE + script + "\n" + EPILOGUE
 
 
