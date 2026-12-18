@@ -50,20 +50,31 @@ echo "==> $PACKAGE_DIR (mode: $MODE)"
 # %global-defined names (srcname / pypi_name) — no guessing from the
 # directory name (e.g. python-pydantic-core -> pydantic_core, not
 # pydantic-core).
-srcname=$(sed -n 's/^%global[[:space:]]\+srcname[[:space:]]\+//p' "$SPEC_FILE" | head -1 || true)
-pypi_name=$(sed -n 's/^%global[[:space:]]\+pypi_name[[:space:]]\+//p' "$SPEC_FILE" | head -1 || true)
-SRC_URL=$(grep -m1 '^Source0:' "$SPEC_FILE" | awk '{print $2}')
-SRC_URL=${SRC_URL//\%\{version\}/$VERSION}
-[ -n "$srcname" ] && SRC_URL=${SRC_URL//\%\{srcname\}/$srcname}
-[ -n "$pypi_name" ] && SRC_URL=${SRC_URL//\%\{pypi_name\}/$pypi_name}
-case "$SRC_URL" in
-    http://*|https://*) ;;
-    *) echo "could not resolve Source0 URL for $PACKAGE (got: $SRC_URL); expand spec macros manually" >&2
-       echo "or pass the sdist URL via the SRC_URL env var" >&2
-       [ -n "${SRC_URL:-}" ] || [ -n "${SRC_URL_ENV:-}" ] || exit 1
-       SRC_URL="${SRC_URL:-$SRC_URL_ENV}"
-       ;;
-esac
+# explicit override wins over anything parsed from the spec
+SRC_URL_OVERRIDE="${SRC_URL_OVERRIDE:-${SRC_URL_ENV:-}}"
+if [ -n "$SRC_URL_OVERRIDE" ]; then
+    SRC_URL="$SRC_URL_OVERRIDE"
+else
+    srcname=$(sed -n 's/^%global[[:space:]]\+srcname[[:space:]]\+//p' "$SPEC_FILE" | head -1 || true)
+    pypi_name=$(sed -n 's/^%global[[:space:]]\+pypi_name[[:space:]]\+//p' "$SPEC_FILE" | head -1 || true)
+    SRC_URL=$(grep -m1 '^Source0:' "$SPEC_FILE" | awk '{print $2}')
+    SRC_URL=${SRC_URL//\%\{version\}/$VERSION}
+    [ -n "$srcname" ] && SRC_URL=${SRC_URL//\%\{srcname\}/$srcname}
+    [ -n "$pypi_name" ] && SRC_URL=${SRC_URL//\%\{pypi_name\}/$pypi_name}
+    case "$SRC_URL" in
+        http://*|https://*) ;;
+        *) echo "could not resolve Source0 URL for $PACKAGE (got: $SRC_URL); expand spec macros manually" >&2
+           echo "or pass the sdist URL via the SRC_URL_OVERRIDE env var" >&2
+           exit 1
+           ;;
+    esac
+    case "$SRC_URL" in
+        *%{*) echo "unresolved RPM macro in Source0 URL: $SRC_URL" >&2
+             echo "expand it manually or pass the sdist URL via SRC_URL_OVERRIDE" >&2
+             exit 1
+             ;;
+    esac
+fi
 
 # 1. download the sdist and extract Cargo.lock
 WORK=$(mktemp -d)
