@@ -134,6 +134,14 @@ none of these are done yet:
    project (or theforeman org fork, whichever upstream prefers). The
    `cargolock2rpm` CLI itself stays a developer/CI tool (pip-installed)
    and is not part of the intake unless upstream wants it packaged too.
+   Downstream (Brew): same new-package flow (traceability record, Stream
+   Snap ticket, package-add MR), and the built NVR must be present in the
+   relevant Brew build tags for EL9/EL10 **before** any converted
+   consumer build. Consumers explicitly `BuildRequire` both
+   `cargolock2rpm-macros` and `rust-toolset` (the custom macro expands to
+   `%cargo_prep`, which rust-toolset provides). Brew is otherwise
+   unverified — tag inheritance and buildroot contents must be confirmed
+   with a converted-consumer scratch build, not assumed from COPR parity.
 3. **Spec changes per converted package** (mechanical):
    * `Source1..N` per-crate URLs + the checksums manifest as the last Source;
    * `BuildRequires: rust-toolset cargolock2rpm-macros`;
