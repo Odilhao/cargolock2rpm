@@ -132,6 +132,7 @@ BuildRequires:  python%{python3_pkgversion}-typing-extensions >= 4.14.1
 BuildRequires:  pyproject-rpm-macros
 
 BuildRequires:  rust-toolset
+BuildRequires:  cargolock2rpm-macros
 BuildRequires:  openssl-devel
 BuildRequires:  gcc
 
@@ -150,55 +151,6 @@ set -ex
 # Fix PEP 639 license field (RHEL 9 setuptools does not support SPDX string format)
 sed -i 's/^license = "\(.*\)"/license = {text = "\1"}/' pyproject.toml
 sed -i '/^license-files/d' pyproject.toml
-# cargolock2rpm pilot: macro defined inline (long-term this is
-# BuildRequires: cargolock2rpm-macros and the definition goes away)
-%cargolock2rpm_prep\
-(\
-set -euo pipefail\
-CHECKSUMS=""\
-for src in %{sources}; do\
-    case "$src" in\
-        *-cargo-checksums.txt) CHECKSUMS="$src" ;;\
-    esac\
-done\
-if [ -z "$CHECKSUMS" ]; then\
-    echo "cargolock2rpm: no *-cargo-checksums.txt Source found" 1>&2\
-    exit 1\
-fi\
-mkdir -p vendor\
-for src in %{sources}; do\
-    case "$src" in\
-        *.crate)\
-            base=$(basename "$src" .crate)\
-            sha=$(grep "  $base.crate\$" "$CHECKSUMS" | head -n1 | cut -d" " -f1)\
-            if [ "$sha" = "-" ] || [ -z "$sha" ]; then\
-                echo "cargolock2rpm: $src has no checksum in manifest; vendoring unverified" 1>&2\
-                sha=""\
-            else\
-                echo "$sha  $src" | sha256sum -c - > /dev/null\
-            fi\
-            tar -xf "$src" -C vendor\
-            files=$(\
-                cd "vendor/$base" &&\
-                find . -type f ! -name .cargo-checksum.json -print0 |\
-                    LC_ALL=C sort -z | xargs -0 -r sha256sum |\
-                    awk '{ sha = $1; $1 = ""; sub(/^ +/, ""); f = $0;\
-                           sub(/^\.\//, "", f); gsub(/\\/, "\\\\", f);\
-                           gsub(/"/, "\\\"", f);\
-                           printf "\"%s\":\"%s\",\n", f, sha }'\
-            )\
-            if [ -n "$sha" ]; then\
-                printf '{"files":{%s},"package":"%s"}\n' "${files%,*}" "$sha" > "vendor/$base/.cargo-checksum.json"\
-            else\
-                printf '{"files":{%s},"package":null}\n' "${files%,*}" > "vendor/$base/.cargo-checksum.json"\
-            fi\
-            ;;\
-    esac\
-done\
-%cargo_prep -v vendor\
-)
-
-# cargolock2rpm: assemble vendor/ from the per-crate Sources
 %cargolock2rpm_prep
 %cargo_vendor_manifest
 
