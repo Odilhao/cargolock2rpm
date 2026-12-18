@@ -1,0 +1,70 @@
+# Macros for cargolock2rpm.
+#
+# %cargolock2rpm_prep assembles a Cargo vendor/ directory from per-crate
+# Sources (https://static.crates.io/... .crate tarballs, git-annexed in the
+# packaging repo) plus the *-cargo-checksums.txt manifest Source, then hands
+# off to %cargo_prep -v vendor.
+#
+# For every .crate Source it:
+#   1. verifies the tarball bytes against the sha256 recorded in the
+#      cargo-checksums.txt manifest (which mirrors Cargo.lock), before
+#      unpacking it;
+#   2. untars it into vendor/<name>-<version>/ (.crate archives already have
+#      that top-level directory and the normalized Cargo.toml inside);
+#   3. writes .cargo-checksum.json with a full per-file sha256 map (same
+#      scheme as `cargo vendor`) plus the package checksum, or null when the
+#      manifest entry has no checksum (git-dependency tarballs).
+#
+# Requires: tar, sha256sum, find, xargs, awk (all present in buildroots) and
+# the rust-toolset macros providing %cargo_prep.
+#
+# Usage in %prep (after unpacking the sdist, e.g. %autosetup):
+#     %cargolock2rpm_prep
+#     # then, if the target EL provides it (EL9/EL10 do):
+#     %cargo_vendor_manifest
+
+%cargolock2rpm_prep\
+(\
+set -euo pipefail\
+CHECKSUMS=""\
+for src in %{sources}; do\
+    case "$src" in\
+        *-cargo-checksums.txt) CHECKSUMS="$src" ;;\
+    esac\
+done\
+if [ -z "$CHECKSUMS" ]; then\
+    echo "cargolock2rpm: no *-cargo-checksums.txt Source found" 1>&2\
+    exit 1\
+fi\
+mkdir -p vendor\
+for src in %{sources}; do\
+    case "$src" in\
+        *.crate)\
+            base=$(basename "$src" .crate)\
+            sha=$(grep "  $base.crate\$" "$CHECKSUMS" | head -n1 | cut -d" " -f1)\
+            if [ "$sha" = "-" ] || [ -z "$sha" ]; then\
+                echo "cargolock2rpm: $src has no checksum in manifest; vendoring unverified" 1>&2\
+                sha=""\
+            else\
+                echo "$sha  $src" | sha256sum -c - > /dev/null\
+            fi\
+            tar -xf "$src" -C vendor\
+            files=$(\
+                cd "vendor/$base" &&\
+                find . -type f ! -name .cargo-checksum.json -print0 |\
+                    LC_ALL=C sort -z | xargs -0 -r sha256sum |\
+                    awk '{ sha = $1; $1 = ""; sub(/^ +/, ""); f = $0;\
+                           sub(/^\.\//, "", f); gsub(/\\/, "\\\\", f);\
+                           gsub(/"/, "\\\"", f);\
+                           printf "\"%s\":\"%s\",\n", f, sha }'\
+            )\
+            if [ -n "$sha" ]; then\
+                printf '{"files":{%s},"package":"%s"}\n' "${files%,*}" "$sha" > "vendor/$base/.cargo-checksum.json"\
+            else\
+                printf '{"files":{%s},"package":null}\n' "${files%,*}" > "vendor/$base/.cargo-checksum.json"\
+            fi\
+            ;;\
+    esac\
+done\
+%cargo_prep -v vendor\
+)
