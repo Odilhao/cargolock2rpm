@@ -61,7 +61,10 @@ def extract() -> str:
     script = "\n".join(lines)
     script = script.replace("%{sources}", "$(sources)")
     script = script.replace("%cargo_prep -v vendor", "cargo_prep_v")
-    # emulate rpm expansion of the macro body: %% becomes %
+    # emulate rpm expansion of the macro body:
+    #   %% -> %   (literal percent)
+    #   \\X -> \X (rpm eats one level of backslash escaping in macro files)
+    script = script.replace("\\\\", "\\")
     script = script.replace("%%", "%")
     return PROLOGUE + script + "\n" + EPILOGUE
 
