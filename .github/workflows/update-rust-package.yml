@@ -1,14 +1,18 @@
-# Example workflow: update a Rust-bearing package in a Foreman packaging
-# repo with per-crate vendoring, then run obal scratch builds.
+# EXAMPLE WORKFLOW ONLY — pilot/prototype automation for per-crate Rust
+# package updates. Not production-ready: the helper script prints manual
+# spec-integration TODOs, so this workflow pushes a branch WITHOUT opening
+# a PR and WITHOUT verifying the spec merge; a human must complete and
+# review the conversion before anything merges. Treat as reference for a
+# future npm2rpm-style CI (which automates the spec merge mechanically).
 #
-# This mirrors the npm2rpm-driven npm update CI in foreman-packaging: on a
-# new upstream release (or manually), regenerate the packaging artifacts,
-# fetch + annex the crates, commit, and validate with scratch builds.
+# On a manual trigger: update a Rust-bearing package in a Foreman
+# packaging repo with per-crate vendoring, push a branch, and optionally
+# run obal scratch builds.
 #
 # Prereqs (as repo secrets/variables):
-#   PACKAGING_REPO       e.g. theforeman/pulpcore-packaging (or a fork)
-#   COPR_LOGIN/COPR_TOKEN  copr credentials for obal scratch
-#   a deploy key or token with push access to the packaging repo
+#   PACKAGING_REPO          e.g. theforeman/pulpcore-packaging (or a fork)
+#   PACKAGING_DEPLOY_KEY    ssh key with push access to the packaging repo
+#   COPR_LOGIN/COPR_TOKEN   copr credentials for obal scratch
 
 name: update-rust-package
 
@@ -21,6 +25,10 @@ on:
       version:
         description: 'New upstream version'
         required: true
+      scratch:
+        description: 'Also run obal scratch build (true/false)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: write
@@ -29,7 +37,19 @@ jobs:
   update:
     runs-on: ubuntu-latest
     container: rockylinux:9
+    env:
+      # inputs are passed via env (quoted use below), never interpolated
+      # directly into the shell
+      PKG: ${{ inputs.package }}
+      VER: ${{ inputs.version }}
+      RUN_SCRATCH: ${{ inputs.scratch }}
     steps:
+      - name: Validate inputs
+        run: |
+          # strict allowlist: sane package/version identifiers only
+          echo "$PKG" | grep -Eq '^[A-Za-z0-9._+-]+$' || { echo "bad package name" >&2; exit 1; }
+          echo "$VER"  | grep -Eq '^[0-9][A-Za-z0-9._+-]*$' || { echo "bad version" >&2; exit 1; }
+
       - name: Install tooling
         run: |
           dnf -y install epel-release
@@ -56,24 +76,24 @@ jobs:
         run: |
           git config user.name "cargolock2rpm bot"
           git config user.email "packaging@theforeman.org"
-          git checkout -b cargolock2rpm/${{ inputs.package }}-${{ inputs.version }}
-          ../cargolock2rpm/scripts/update_rust_package.sh \
-            ${{ inputs.package }} ${{ inputs.version }}
+          git checkout -b "cargolock2rpm/${PKG}-${VER}"
+          ../cargolock2rpm/scripts/update_rust_package.sh "$PKG" "$VER"
 
-      # The helper prints manual spec-merge TODOs; for full automation,
-      # extend it with a spec-patcher (sources.inc merge is mechanical —
-      # see tests/test_generator.py for the deterministic format).
+      # NOTE: the helper prints manual spec-merge TODOs; the branch below is
+      # INCOMPLETE by design. A human finishes the spec integration, then
+      # opens the PR. This workflow does not open PRs.
 
-      - name: Commit
+      - name: Commit and push branch (no PR)
         working-directory: packaging
         run: |
           git add -A
-          git commit -m "Update ${{ inputs.package }} to ${{ inputs.version }} via cargolock2rpm" || true
-          git push origin cargolock2rpm/${{ inputs.package }}-${{ inputs.version }}
+          git commit -m "Update ${PKG} to ${VER} via cargolock2rpm" || true
+          git push origin "cargolock2rpm/${PKG}-${VER}"
 
-      - name: obal scratch build
+      - name: obal scratch build (optional)
+        if: env.RUN_SCRATCH == 'true'
         working-directory: packaging
         env:
           COPR_LOGIN: ${{ secrets.COPR_LOGIN }}
           COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
-        run: obal scratch ${{ inputs.package }}
+        run: obal scratch "$PKG"

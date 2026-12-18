@@ -3,10 +3,14 @@
 # (pulpcore-packaging / foreman-packaging style), npm2rpm's
 # add_npm_package.sh equivalent for crates.
 #
+# EXAMPLE / PILOT tooling — the spec SourceN merge and %prep integration
+# remain manual (printed as TODOs); this script stages everything else.
+#
 # Usage: update_rust_package.sh <package> <version> [mode]
 #
 #   mode: update (default) | scratch
-#         update - regenerate artifacts, fetch crates, annex, commit
+#         update  - regenerate artifacts, fetch crates, annex (no commit;
+#                   review the printed TODOs, then commit yourself)
 #         scratch - also run `obal scratch <package>`
 #
 # Environment:
@@ -29,34 +33,50 @@ command -v "$CARGOLOCK2RPM" > /dev/null || {
 }
 
 # locate the package directory
+PACKAGE_DIR=""
 for base in packages packages/foreman packages/plugins; do
     if [ -d "$base/$PACKAGE" ]; then
         PACKAGE_DIR="$base/$PACKAGE"
         break
     fi
 done
-[ -n "${PACKAGE_DIR:-}" ] || { echo "package dir for $PACKAGE not found" >&2; exit 1; }
+[ -n "$PACKAGE_DIR" ] || { echo "package dir for $PACKAGE not found" >&2; exit 1; }
 SPEC_FILE="$PACKAGE_DIR/$PACKAGE.spec"
 test -f "$SPEC_FILE" || { echo "no spec at $SPEC_FILE" >&2; exit 1; }
 
 echo "==> $PACKAGE_DIR (mode: $MODE)"
 
+# resolve the sdist URL: expand %{version} and the spec's own
+# %global-defined names (srcname / pypi_name) — no guessing from the
+# directory name (e.g. python-pydantic-core -> pydantic_core, not
+# pydantic-core).
+srcname=$(sed -n 's/^%global[[:space:]]\+srcname[[:space:]]\+//p' "$SPEC_FILE" | head -1 || true)
+pypi_name=$(sed -n 's/^%global[[:space:]]\+pypi_name[[:space:]]\+//p' "$SPEC_FILE" | head -1 || true)
+SRC_URL=$(grep -m1 '^Source0:' "$SPEC_FILE" | awk '{print $2}')
+SRC_URL=${SRC_URL//\%\{version\}/$VERSION}
+[ -n "$srcname" ] && SRC_URL=${SRC_URL//\%\{srcname\}/$srcname}
+[ -n "$pypi_name" ] && SRC_URL=${SRC_URL//\%\{pypi_name\}/$pypi_name}
+case "$SRC_URL" in
+    http://*|https://*) ;;
+    *) echo "could not resolve Source0 URL for $PACKAGE (got: $SRC_URL); expand spec macros manually" >&2
+       echo "falling back: pass the sdist URL via SRC_URL env var" >&2
+       [ -n "${SRC_URL_ENV:-}" ] || exit 1
+       ;;
+esac
+
 # 1. download the sdist and extract Cargo.lock
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-SRC_URL=$(grep -m1 '^Source0:' "$SPEC_FILE" | awk '{print $2}')
-# expand common macros in the URL
-PYPI_NAME=$(grep -m1 '%{srcname}\|%{pypi_name}\|%{name}' "$SPEC_FILE" | head -1 || true)
-SRC_URL=${SRC_URL//\%\{version\}/$VERSION}
-SRC_URL=$(echo "$SRC_URL" | sed -e "s/%{srcname}/$(echo "$PACKAGE" | sed 's/^python-//; s/python[0-9.]*-//')/g")
 echo "==> fetching sdist: $SRC_URL"
 curl -sL "$SRC_URL" -o "$WORK/sdist.tar"
-FILE_OPTS=-z
-tar tzf "$WORK/sdist.tar" > /dev/null 2>&1 || FILE_OPTS=
-# find the Cargo.lock inside the sdist
-LOCK_PATH=$(tar t$FILE_OPTS -f "$WORK/sdist.tar" | grep -E '(^|/)Cargo.lock$' | head -1)
+if tar -tzf "$WORK/sdist.tar" > /dev/null 2>&1; then
+    TAR_LIST="tar -tzf"; TAR_EXTRACT="tar -xzf"
+else
+    TAR_LIST="tar -tf"; TAR_EXTRACT="tar -xf"
+fi
+LOCK_PATH=$($TAR_LIST -f "$WORK/sdist.tar" | grep -E '(^|/)Cargo.lock$' | head -1)
 [ -n "$LOCK_PATH" ] || { echo "no Cargo.lock in sdist" >&2; exit 1; }
-tar x$FILE_OPTS -f "$WORK/sdist.tar" -C "$WORK" "$LOCK_PATH"
+$TAR_EXTRACT -f "$WORK/sdist.tar" -C "$WORK" "$LOCK_PATH"
 LOCKFILE="$WORK/$LOCK_PATH"
 echo "==> using $LOCKFILE"
 
@@ -66,26 +86,24 @@ echo "==> using $LOCKFILE"
 "$CARGOLOCK2RPM" fetch "$PACKAGE_DIR/$PACKAGE-$VERSION-cargo-checksums.txt" \
     --dir "$PACKAGE_DIR" --lockfile "$LOCKFILE"
 
-# 4. commit: manifest to git, crates to annex
+# 4. stage: manifest to git index, crates to annex (no commit — see TODOs)
 cd "$PACKAGE_DIR"
 git add "$PACKAGE-$VERSION-cargo-checksums.txt"
 find . -maxdepth 1 -name '*.crate' -exec git annex add {} +
 
-# note about spec edits: sources.inc / prep.snippet were written to the
-# package dir — merge their content into the spec (SourceN list and %prep).
 echo ""
 echo "Artifacts written to $PACKAGE_DIR:"
 ls -1 "$PACKAGE-$VERSION-cargo-checksums.txt" sources.inc prep.snippet 2>/dev/null
 echo ""
-echo "TODO before committing:"
+echo "TODO before committing (manual spec integration):"
 echo "  1. merge sources.inc Source lines into $SPEC_FILE"
 echo "  2. ensure %prep calls %cargolock2rpm_prep (+ %cargo_vendor_manifest)"
 echo "  3. BuildRequires: rust-toolset cargolock2rpm-macros"
 echo "  4. %files: %license cargo-vendor.txt"
-echo "  5. git add $SPEC_FILE && git commit"
+echo "  5. audit License: against the generated vendor set"
+echo "  6. git add $SPEC_FILE && git commit"
 
 if [ "$MODE" = "scratch" ]; then
     echo "==> obal scratch $PACKAGE"
-    cd "$SCRIPT_DIR/.."
-    obal scratch "$PACKAGE"
+    (cd "$SCRIPT_DIR/.." && obal scratch "$PACKAGE")
 fi

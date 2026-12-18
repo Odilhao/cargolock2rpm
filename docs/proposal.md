@@ -1,7 +1,9 @@
 # Proposal — per-crate Rust vendoring for pulpcore-packaging (cargolock2rpm)
 
-Status: draft for upstream discussion (no upstream issue/PR opened yet — this
-document is the basis for that conversation).
+Status: **pilot proposal** for upstream discussion — not a repository-wide
+policy change. One package, opt-in, with the one-archive workflow as
+fallback. No upstream issue/PR opened yet; this document is the basis for
+that conversation.
 
 ## The problem
 
@@ -72,18 +74,20 @@ pulpcore-packaging rpm/develop; not pushed upstream).
   150 Sources.)
 * License expression and shipped notices — see below.
 
-## License finding (pre-existing, now fixable)
+## License finding (open work, not yet resolved)
 
-The pilot made a per-crate license audit mechanical (read the `license`
-field of each vendored crate's `Cargo.toml`). For pydantic-core 2.50.4's
-101 crates the aggregate is **not** plain MIT:
+The pilot made a per-crate license audit mechanical: the `license` field
+of each vendored crate's `Cargo.toml` can be read directly from the
+assembled vendor tree. For the pilot's resolved lockfile (pydantic-core
+2.50.4, 101 crates) the per-crate expressions are:
 
-| Licenses | Count |
+| Per-crate Cargo expression | Count |
 |---|---|
-| MIT OR Apache-2.0 | 45 (+6 in deprecated `MIT/Apache-2.0` form) |
+| MIT OR Apache-2.0 | 45 |
 | Unicode-3.0 | 19 |
 | MIT | 12 |
 | Apache-2.0 OR MIT | 9 |
+| MIT/Apache-2.0 (deprecated SPDX slash form — normalize only after checking the crate's license/metadata semantics) | 6 |
 | Unlicense OR MIT | 2 |
 | BSD-2-Clause OR Apache-2.0 OR MIT | 2 |
 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 2 |
@@ -92,12 +96,23 @@ field of each vendored crate's `Cargo.toml`). For pydantic-core 2.50.4's
 | Apache-2.0 WITH LLVM-exception | 1 |
 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 | 1 |
 
-The current upstream spec says `License: MIT` while bundling the same
-crate set in the vendor tarball — the gap **predates** this proposal.
-Per-crate vendoring makes the audit reproducible; a follow-up should set
-the aggregate SPDX expression and decide how license texts/notices are
-packaged (`%cargo_vendor_manifest` inventories the crates; it does not
-collect their texts).
+Open items before any converted package may claim license compliance —
+none of these are done yet:
+
+1. Build the RPM `License:` expression preserving each crate's
+   parenthesized expression (NOT a flat AND of all identifiers), then
+   validate it against Fedora's accepted-license data and the target RPM
+   parser.
+2. Audit the actual NVR proposed for conversion: the currently packaged
+   pydantic-core and the pilot 2.50.4 may have different lockfiles/crate
+   sets; this table describes the pilot lockfile only. The existing
+   upstream spec's `License: MIT` is context, not evidence that the
+   current spec is compliant.
+3. Decide how required license texts/notices are copied into the binary
+   RPM and reviewed. `%cargo_vendor_manifest`/`cargo-vendor.txt`
+   inventories the bundled crates (and drives the automatic
+   `bundled(crate(...))` Provides); it is **not** license text and does
+   not by itself prove `License:` completeness.
 
 ## Adoption shape (what we propose)
 
@@ -108,10 +123,17 @@ collect their texts).
    built in the Foreman COPR (not a personal one) before any permanent
    consumer `BuildRequires`. The pilot used a temporary
    `package_manifest.yaml` override pointing at `odilhao/cargolock2rpm`
-   — that is bootstrap evidence only, not a production dependency. Add it
-   via the repository's new-package intake rules (traceability record +
-   upstream issue before the PR). Upstream repo: this project (or
-   theforeman org fork, whichever upstream prefers).
+   — that is bootstrap evidence only, not a production dependency.
+   Before any add-package PR: create a traceability record (why the
+   package exists, which package/version requires it and in what
+   dependency order, evidence that the macro RPM itself carries no
+   Rust/vendored content) with the repository's new-package intake
+   tooling, open the public upstream issue referencing that record (no
+   internal/Jira references), and include EL9/EL10 build +
+   install/repoclosure + consumer-matrix results. Upstream repo: this
+   project (or theforeman org fork, whichever upstream prefers). The
+   `cargolock2rpm` CLI itself stays a developer/CI tool (pip-installed)
+   and is not part of the intake unless upstream wants it packaged too.
 3. **Spec changes per converted package** (mechanical):
    * `Source1..N` per-crate URLs + the checksums manifest as the last Source;
    * `BuildRequires: rust-toolset cargolock2rpm-macros`;
@@ -136,6 +158,7 @@ collect their texts).
   packages (pydantic-core ↔ nh3 ↔ uv) store one object.
 * **Integrity:** bytes verified three ways (fetch, %prep, cargo itself
   against Cargo.lock checksums).
-* **Policy compliance:** automatic `bundled(crate(...))` Provides and
-  `cargo-vendor.txt` inventories on every EL9/EL10 build — Fedora Rust
-  packaging bundling requirements satisfied by construction.
+* **Bundling transparency:** automatic `bundled(crate(...))` Provides and
+  `cargo-vendor.txt` inventories on every EL9/EL10 build. (Bundling
+  *metadata* is automatic; License expression/notice compliance remains
+  open — see the license section above.)
