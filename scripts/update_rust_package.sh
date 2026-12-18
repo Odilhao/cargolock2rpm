@@ -136,7 +136,11 @@ if [ "$CI_MODE" = "1" ]; then
 
     # 4c. stage everything for the CI caller to commit; drop transient
     #     artifacts from the generator (the spec was updated directly)
-    git add "$NEW_MANIFEST" "$ABS_SPEC_FILE"
+    NEW_LOCK="$PACKAGE-$VERSION-Cargo.lock"
+    for old in *-Cargo.lock; do
+        [ "$old" = "$NEW_LOCK" ] || git rm -q --ignore-unmatch -- "$old"
+    done
+    git add "$NEW_MANIFEST" "$NEW_LOCK" "$ABS_SPEC_FILE"
     rm -f sources.inc provides.inc prep.snippet
     find . -maxdepth 1 -name '*.crate' -exec git annex add {} +
     echo ""

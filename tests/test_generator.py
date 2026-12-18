@@ -22,20 +22,21 @@ def generate_pydantic(tmp_path, **kwargs):
 def test_sources_sorted_and_numbered(tmp_path):
     result = generate_pydantic(tmp_path)
     sources = result.sources
-    # 101 registry crates + manifest = 102 Source lines
-    assert len(sources) == 102
+    # 101 registry crates + manifest + lock copy = 103 Source lines
+    assert len(sources) == 103
     assert sources[0].startswith("Source1: https://static.crates.io/crates/")
-    assert sources[-2].startswith("Source101: https://static.crates.io/crates/")
-    assert sources[-1] == "Source102: python-pydantic-core-2.50.4-cargo-checksums.txt"
+    assert sources[-3].startswith("Source101: https://static.crates.io/crates/")
+    assert sources[-2] == "Source102: python-pydantic-core-2.50.4-cargo-checksums.txt"
+    assert sources[-1] == "Source103: python-pydantic-core-2.50.4-Cargo.lock"
     # sorted by name
-    urls = [s.split("crates.io/crates/")[1].split("/")[0] for s in sources[:-1]]
+    urls = [s.split("crates.io/crates/")[1].split("/")[0] for s in sources[:-2]]
     assert urls == sorted(urls)
 
 
 def test_first_source_offset(tmp_path):
     result = generate_pydantic(tmp_path, first_source=10)
     assert result.sources[0].startswith("Source10: ")
-    assert result.sources[-1].startswith("Source111: ")
+    assert result.sources[-1].startswith("Source112: ")
 
 
 def test_checksums_match_lockfile(tmp_path):
@@ -131,7 +132,8 @@ def test_git_dep_override(tmp_path):
     assert "Source2: vendored-git-crate-0.5.1.tar.gz" in result.sources
     assert f"{'0' * 64}  vendored-git-crate-0.5.1.tar.gz" in result.checksums
     assert "Provides: bundled(crate(vendored-git-crate)) = 0.5.1" in result.provides
-    assert result.sources[-1] == "Source3: example-project-0.1.0-cargo-checksums.txt"
+    assert result.sources[-2] == "Source3: example-project-0.1.0-cargo-checksums.txt"
+    assert result.sources[-1] == "Source4: example-project-0.1.0-Cargo.lock"
 
 
 def test_strict_checksums(tmp_path):
@@ -150,3 +152,31 @@ def test_strict_checksums(tmp_path):
     result = generate(lock, pkg_name="t", pkg_version="1")
     assert any("no checksum" in w for w in result.warnings)
     assert result.checksums == ["-  checksumless-1.0.0.crate"]
+
+
+def test_ship_lockfile_provenance(tmp_path):
+    """The lock copy is shipped as the final Source (npm2rpm package-lock.json analog)."""
+    result = generate_pydantic(tmp_path)
+    assert result.sources[-1] == "Source103: python-pydantic-core-2.50.4-Cargo.lock"
+
+    # --no-ship-lockfile drops it
+    result_nolock = generate_pydantic(tmp_path, ship_lockfile=False)
+    assert result_nolock.sources[-1] == "Source102: python-pydantic-core-2.50.4-cargo-checksums.txt"
+    assert not any("Cargo.lock" in src for src in result_nolock.sources)
+
+
+def test_write_outputs_ships_lock_copy(tmp_path):
+    import shutil
+
+    lock = tmp_path / "Cargo.lock"
+    shutil.copy(FIXTURES / "pydantic-core-2.50.4.lock", lock)
+    result = generate_pydantic(tmp_path, lockfile=lock)
+    written = write_outputs(
+        result, tmp_path / "out",
+        pkg_name="python-pydantic-core", pkg_version="2.50.4",
+        lockfile=lock,
+    )
+    names = [p.name for p in written]
+    assert "python-pydantic-core-2.50.4-Cargo.lock" in names
+    copy = tmp_path / "out" / "python-pydantic-core-2.50.4-Cargo.lock"
+    assert copy.read_text() == lock.read_text()

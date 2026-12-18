@@ -9,4 +9,4 @@ Reads a Cargo.lock and generates the RPM packaging artifacts npm2rpm-style:
 * a prep snippet for the ``%cargolock2rpm_prep`` macro.
 """
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"

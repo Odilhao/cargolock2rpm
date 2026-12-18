@@ -39,7 +39,10 @@ def test_cli_generate(tmp_path):
     assert (out / "sources.inc").read_text() == (
         "Source1: https://static.crates.io/crates/libc/libc-0.2.169.crate\n"
         "Source2: testpkg-1.0.0-cargo-checksums.txt\n"
+        "Source3: testpkg-1.0.0-Cargo.lock\n"
     )
+    # the provenance lock copy is shipped next to the artifacts
+    assert (out / "testpkg-1.0.0-Cargo.lock").read_text() == lock.read_text()
     assert (out / "testpkg-1.0.0-cargo-checksums.txt").read_text() == (
         "b5aba8db14291edd000dfcc4d620c7ebfb122c613afb886ca8803fa4e128a20a  libc-0.2.169.crate\n"
     )

@@ -1,5 +1,5 @@
 Name:           cargolock2rpm-macros
-Version:        0.1.3
+Version:        0.1.4
 Release:        1%{?dist}
 Summary:        RPM macros for per-crate Cargo vendoring from a Cargo.lock
 

@@ -43,12 +43,19 @@ def generate(
     ignore_git_deps: bool = False,
     strict_checksums: bool = False,
     registry_templates: dict[str, str] | None = None,
+    ship_lockfile: bool = True,
 ) -> GenerationResult:
     """Produce all artifact contents from a Cargo.lock.
 
     Deterministic: output ordering is sorted by (name, version) and Source
     numbering starts at ``first_source``; identical lock files yield
     byte-identical artifacts.
+
+    With ``ship_lockfile`` (default), the exact lock file is emitted as the
+    final Source (``<pkg>-<version>-Cargo.lock``, plain git, never annexed)
+    — the npm2rpm ``package-lock.json`` analog: the MR diff shows the full
+    resolution and the SRPM carries the lock the vendoring was generated
+    from, for traceback and independent verification.
     """
     skips = skips or set()
     git_deps = git_deps or {}
@@ -110,9 +117,12 @@ def generate(
         result.provides.append(f"Provides: bundled(crate({name})) = {override.version}")
         last_source += 1
 
-    # the checksums manifest is the final Source, a plain-git local file
+    # the checksums manifest and the lock file are plain-git local files
     manifest_name = f"{pkg_name}-{pkg_version}-cargo-checksums.txt"
     result.sources.append(f"Source{last_source}: {manifest_name}")
+    last_source += 1
+    if ship_lockfile:
+        result.sources.append(f"Source{last_source}: {pkg_name}-{pkg_version}-Cargo.lock")
 
     return result
 
@@ -130,8 +140,19 @@ class GitDependencyError(Exception):
         self.entry = entry
 
 
-def write_outputs(result: GenerationResult, output_dir: str | Path, *, pkg_name: str, pkg_version: str) -> list[Path]:
-    """Write all artifacts to ``output_dir``; returns the written paths."""
+def write_outputs(
+    result: GenerationResult,
+    output_dir: str | Path,
+    *,
+    pkg_name: str,
+    pkg_version: str,
+    lockfile: str | Path | None = None,
+) -> list[Path]:
+    """Write all artifacts to ``output_dir``; returns the written paths.
+
+    ``lockfile`` is the original Cargo.lock; when the generated Source
+    list ships a lock copy, it is written next to the artifacts.
+    """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -151,6 +172,12 @@ def write_outputs(result: GenerationResult, output_dir: str | Path, *, pkg_name:
         "provides.inc": "\n".join(result.provides) + "\n",
         "prep.snippet": prep,
     }
+    lock_copy = f"{pkg_name}-{pkg_version}-Cargo.lock"
+    if lockfile is not None and any(
+        line.endswith(" " + lock_copy) for line in result.sources
+    ):
+        contents[lock_copy] = Path(lockfile).read_text()
+
     for filename, text in contents.items():
         path = output_dir / filename
         path.write_text(text)

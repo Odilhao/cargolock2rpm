@@ -101,7 +101,11 @@ def main(argv: list[str] | None = None) -> int:
             registry_templates=registry_templates,
         )
         # fill version on git-dep overrides from the lockfile when possible
-        written = write_outputs(result, args.output_dir, pkg_name=args.name, pkg_version=args.version)
+        written = write_outputs(
+            result, args.output_dir,
+            pkg_name=args.name, pkg_version=args.version,
+            lockfile=args.lockfile,
+        )
         for warning in result.warnings:
             print(f"warning: {warning}", file=sys.stderr)
         print(f"generated {result.crate_count} crate sources + checksums manifest")

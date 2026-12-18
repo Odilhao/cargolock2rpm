@@ -119,6 +119,7 @@ Source99: https://static.crates.io/crates/zerovec/zerovec-0.10.4.crate
 Source100: https://static.crates.io/crates/zerovec-derive/zerovec-derive-0.10.3.crate
 Source101: https://static.crates.io/crates/zmij/zmij-1.0.6.crate
 Source102: python-pydantic-core-2.50.4-cargo-checksums.txt
+Source103: python-pydantic-core-2.50.4-Cargo.lock
 # END cargolock2rpm sources
 ## cd /tmp && tar xzf pydantic_core-2.46.4.tar.gz && cd pydantic_core-2.46.4
 ## cargo vendor-filterer --all-features --platform=x86_64-unknown-linux-gnu

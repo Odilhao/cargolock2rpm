@@ -59,8 +59,9 @@ Or use the helper script (the `add_npm_package.sh` analog):
 
 | File | Treatment | Purpose |
 |---|---|---|
-| `sources.inc` | paste into spec | `SourceN: https://static.crates.io/crates/<n>/<n>-<v>.crate` lines + the checksums manifest as the final Source |
+| `sources.inc` | paste into spec | `SourceN: https://static.crates.io/crates/<n>/<n>-<v>.crate` lines + the checksums manifest as the last-but-one Source + the provenance `Cargo.lock` copy as the final Source |
 | `<pkg>-<version>-cargo-checksums.txt` | plain git (never annexed) | sha256sum-format manifest mirroring `Cargo.lock`; consumed by `%cargolock2rpm_prep` at build time |
+| `<pkg>-<version>-Cargo.lock` | plain git (never annexed) | **provenance**: the exact lock the vendoring was generated from — the npm2rpm `package-lock.json` analog. The MR diff shows the full resolution change; the SRPM carries it for traceback (e.g. foreman-packaging#14528's package-lock.json diff). `%prep` does not consume it; the sdist's own lock governs the build (and any drift between the two is caught by cargo's checksum verification) |
 | `provides.inc` | optional (see below) | `Provides: bundled(crate(...)) = <version>` lines |
 | `prep.snippet` | paste into spec | the `%prep` invocation |
 
