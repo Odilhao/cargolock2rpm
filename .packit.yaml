@@ -7,6 +7,13 @@ release_suffix: "{PACKIT_PROJECT_VERSION}"
 upstream_package_name: cargolock2rpm
 downstream_package_name: cargolock2rpm-macros
 
+# RPM Version must be numeric (specs use versioned BuildRequires);
+# packit's default version is the git tag, which carries the "v" prefix
+# and sorts BELOW every numeric version in rpmvercmp
+actions:
+  get-current-version:
+    - bash -c 'git describe --tags --abbrev=0 | sed s/^v//'
+
 actions:
   create-archive:
     - bash -c 'V=$(grep -m1 "^Version:" rpm/cargolock2rpm-macros.spec | awk "{print \$2}"); git archive --format=tar.gz --prefix=cargolock2rpm-$V/ -o cargolock2rpm-$V.tar.gz HEAD'
