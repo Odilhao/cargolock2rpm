@@ -13,7 +13,24 @@ Version:        2.50.4
 Release:        1%{?dist}
 Summary:        Data validation using Python type hints
 
-License:        MIT
+# BEGIN cargolock2rpm license
+# package license: MIT
+# Generated from 101 vendored crates; verify against the cargo license
+# summary printed in the build log. Do not edit manually.
+# Distinct expressions:
+# (MIT OR Apache-2.0) AND Unicode-DFS-2016
+# Apache-2.0 OR MIT
+# Apache-2.0 WITH LLVM-exception
+# Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+# BSD-2-Clause OR Apache-2.0 OR MIT
+# MIT
+# MIT OR Apache-2.0
+# MIT OR Apache-2.0 OR LGPL-2.1-or-later
+# Unicode-3.0
+# Unlicense OR MIT
+# Zlib
+License:        MIT AND ((MIT OR Apache-2.0) AND Unicode-DFS-2016) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (BSD-2-Clause OR Apache-2.0 OR MIT) AND MIT AND (MIT OR Apache-2.0) AND (MIT OR Apache-2.0 OR LGPL-2.1-or-later) AND Unicode-3.0 AND (Unlicense OR MIT) AND Zlib
+# END cargolock2rpm license
 URL:            https://github.com/pydantic/pydantic/
 Source0:        https://files.pythonhosted.org/packages/source/p/%{srcname}/%{srcname}-%{version}.tar.gz
 # BEGIN cargolock2rpm sources

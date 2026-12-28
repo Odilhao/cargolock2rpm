@@ -9,6 +9,12 @@ from pathlib import Path
 from . import __version__
 from .fetch import fetch, verify
 from .generator import GitDepOverride, generate, write_outputs
+from .licenses import (
+    aggregate_expression,
+    collect_licenses,
+    license_changed,
+    update_license_block,
+)
 from .spec import update_spec_sources
 
 
@@ -84,6 +90,26 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--spec-name-macro", default=None, metavar="MACRO",
                    help="emit metadata Source lines as MACRO-%%{version}-... (e.g. '%%{pypi_name}')")
 
+    lic = sub.add_parser(
+        "licenses", help="compute the SPDX License expression from the vendored crates"
+    )
+    lic.add_argument("--lockfile", "-l", required=True, help="Cargo.lock of the vendored set")
+    lic.add_argument("--crates-dir", "-d", default=".", help="directory holding the fetched .crate files (default: .)")
+    lic.add_argument("--package-license", required=True, help="the package's own SPDX expression, e.g. '(BSD-3-Clause OR Apache-2.0)'")
+    lic.add_argument("--format", choices=["expression", "block"], default="block",
+                     help="expression: the aggregate only; block: the full marked spec block")
+
+    ul = sub.add_parser(
+        "update-license", help="rewrite the marked License block in an already-converted spec"
+    )
+    ul.add_argument("--spec", required=True, help="path to the .spec file carrying the cargolock2rpm license markers")
+    ul.add_argument("--lockfile", "-l", required=True, help="Cargo.lock of the new version")
+    ul.add_argument("--crates-dir", "-d", default=".", help="directory holding the fetched .crate files (default: .)")
+    ul.add_argument("--package-license", default=None,
+                    help="the package's own SPDX expression; defaults to the one recorded in the existing block")
+    ul.add_argument("--allow-license-change", action="store_true",
+                    help="do not fail when the vendored aggregate changes (default: fail loudly for human review)")
+
     v = sub.add_parser("verify", help="verify an existing directory of .crate files against a manifest")
     v.add_argument("manifest", help="path to *-cargo-checksums.txt")
     v.add_argument("--dir", "-d", default=".", help="directory holding the .crate files (default: .)")
@@ -140,6 +166,53 @@ def main(argv: list[str] | None = None) -> int:
         print("spec updated" if changed else "spec already up to date")
         for warning in result.warnings:
             print(f"warning: {warning}", file=sys.stderr)
+        return 0
+
+    if args.command == "licenses":
+        from .lockfile import parse_lockfile
+
+        entries = [e for e in parse_lockfile(args.lockfile) if e.kind == "registry"]
+        report = collect_licenses(entries, args.crates_dir)
+        if args.format == "expression":
+            print(aggregate_expression(args.package_license, report.distinct))
+        else:
+            from .licenses import build_block
+
+            print(build_block(args.package_license, report))
+        for note in report.normalized:
+            print(f"note: normalized deprecated license spelling: {note}", file=sys.stderr)
+        return 0
+
+    if args.command == "update-license":
+        from .lockfile import parse_lockfile
+        from pathlib import Path as _P
+
+        spec_text = _P(args.spec).read_text()
+        package_license = args.package_license
+        if package_license is None:
+            from .licenses import extract_package_license
+
+            package_license = extract_package_license(spec_text)
+            if package_license is None:
+                print(
+                    f"error: no package license recorded in the block and --package-license not given",
+                    file=sys.stderr,
+                )
+                return 2
+        entries = [e for e in parse_lockfile(args.lockfile) if e.kind == "registry"]
+        report = collect_licenses(entries, args.crates_dir)
+        changed, old = update_license_block(args.spec, package_license, report)
+        for note in report.normalized:
+            print(f"note: normalized deprecated license spelling: {note}", file=sys.stderr)
+        if old is not None and license_changed(old, report) and not args.allow_license_change:
+            print(
+                "error: the vendored license set CHANGED — refusing to update "
+                "automatically. Review the aggregate, then rerun with "
+                "--allow-license-change if the new set is acceptable.",
+                file=sys.stderr,
+            )
+            return 3
+        print("license block updated" if changed else "license block already up to date")
         return 0
 
     if args.command == "verify":

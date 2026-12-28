@@ -134,6 +134,17 @@ if [ "$CI_MODE" = "1" ]; then
         grep -qx "$old" "$WORK/keep.txt" || git rm -q --ignore-unmatch -- "$old"
     done
 
+    # 4b2. rewrite the marked License block from the vendored crates;
+    #      fails loudly when the license set changed (human review)
+    if grep -q '^# BEGIN cargolock2rpm license' "$ABS_SPEC_FILE"; then
+        "$CARGOLOCK2RPM" update-license --spec "$ABS_SPEC_FILE" \
+            --lockfile "$LOCKFILE" --crates-dir "$PACKAGE_DIR" || {
+            echo "vendored license set changed for $PACKAGE $VERSION" >&2
+            echo "review the aggregate, rerun with --allow-license-change if acceptable" >&2
+            exit 1
+        }
+    fi
+
     # 4c. stage everything for the CI caller to commit; drop transient
     #     artifacts from the generator (the spec was updated directly)
     NEW_LOCK="$PACKAGE-$VERSION-Cargo.lock"
