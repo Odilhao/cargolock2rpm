@@ -37,25 +37,39 @@ def generate(
     *,
     pkg_name: str,
     pkg_version: str,
-    first_source: int = 1,
+    first_source: int = 3,
+    metadata_source_start: int = 1,
     skips: set[str] | None = None,
     git_deps: dict[str, GitDepOverride] | None = None,
     ignore_git_deps: bool = False,
     strict_checksums: bool = False,
     registry_templates: dict[str, str] | None = None,
     ship_lockfile: bool = True,
+    spec_name_macro: str | None = None,
 ) -> GenerationResult:
     """Produce all artifact contents from a Cargo.lock.
 
     Deterministic: output ordering is sorted by (name, version) and Source
-    numbering starts at ``first_source``; identical lock files yield
+    numbering is stable across updates; identical lock files yield
     byte-identical artifacts.
 
-    With ``ship_lockfile`` (default), the exact lock file is emitted as the
-    final Source (``<pkg>-<version>-Cargo.lock``, plain git, never annexed)
-    — the npm2rpm ``package-lock.json`` analog: the MR diff shows the full
-    resolution and the SRPM carries the lock the vendoring was generated
-    from, for traceback and independent verification.
+    Layout (stable by default, so package updates produce minimal diffs):
+
+    * ``Source{metadata_source_start}``:   the checksums manifest
+    * ``Source{metadata_source_start+1}``: the provenance Cargo.lock copy
+      (with ``ship_lockfile``, the default) — the npm2rpm
+      ``package-lock.json`` analog: the MR diff shows the full resolution
+      and the SRPM carries the lock the vendoring was generated from, for
+      traceback and independent verification. Provenance only: %prep does
+      not consume it; the sdist's own lock governs the build and any drift
+      is caught by cargo's checksum verification.
+    * ``Source{first_source}..``:          the per-crate .crate Sources
+
+    With ``spec_name_macro`` (e.g. ``%{pypi_name}``), the two metadata
+    Source lines are emitted as ``<macro>-%{version}-cargo-checksums.txt``
+    so they are static spec text across updates; the on-disk file names
+    still use the expanded ``pkg_name``/``pkg_version`` and must match the
+    macro expansion in the target spec.
     """
     skips = skips or set()
     git_deps = git_deps or {}
@@ -84,8 +98,23 @@ def generate(
         registry.append(entry)
 
     registry.sort()
-    last_source = first_source
 
+    # metadata Sources at fixed head positions: static across updates
+    name_ref = f"{spec_name_macro}-%{{version}}" if spec_name_macro else f"{pkg_name}-{pkg_version}"
+    manifest_name = f"{pkg_name}-{pkg_version}-cargo-checksums.txt"
+    lock_name = f"{pkg_name}-{pkg_version}-Cargo.lock"
+    result.sources.append(f"Source{metadata_source_start}: {name_ref}-cargo-checksums.txt")
+    meta_last = metadata_source_start
+    if ship_lockfile:
+        result.sources.append(f"Source{metadata_source_start + 1}: {name_ref}-Cargo.lock")
+        meta_last = metadata_source_start + 1
+    if first_source <= meta_last:
+        raise ValueError(
+            f"first_source ({first_source}) must be greater than the last "
+            f"metadata source ({meta_last})"
+        )
+
+    last_source = first_source
     for entry in registry:
         if entry.checksum is None:
             if strict_checksums:
@@ -116,13 +145,6 @@ def generate(
         )
         result.provides.append(f"Provides: bundled(crate({name})) = {override.version}")
         last_source += 1
-
-    # the checksums manifest and the lock file are plain-git local files
-    manifest_name = f"{pkg_name}-{pkg_version}-cargo-checksums.txt"
-    result.sources.append(f"Source{last_source}: {manifest_name}")
-    last_source += 1
-    if ship_lockfile:
-        result.sources.append(f"Source{last_source}: {pkg_name}-{pkg_version}-Cargo.lock")
 
     return result
 

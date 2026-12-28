@@ -37,9 +37,9 @@ def test_cli_generate(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert "generated 1 crate sources" in proc.stdout
     assert (out / "sources.inc").read_text() == (
-        "Source1: https://static.crates.io/crates/libc/libc-0.2.169.crate\n"
-        "Source2: testpkg-1.0.0-cargo-checksums.txt\n"
-        "Source3: testpkg-1.0.0-Cargo.lock\n"
+        "Source1: testpkg-1.0.0-cargo-checksums.txt\n"
+        "Source2: testpkg-1.0.0-Cargo.lock\n"
+        "Source3: https://static.crates.io/crates/libc/libc-0.2.169.crate\n"
     )
     # the provenance lock copy is shipped next to the artifacts
     assert (out / "testpkg-1.0.0-Cargo.lock").read_text() == lock.read_text()

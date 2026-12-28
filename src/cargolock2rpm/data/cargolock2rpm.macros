@@ -22,6 +22,13 @@
 #     %cargolock2rpm_prep
 #     # then, if the target EL provides it (EL9/EL10 do):
 #     %cargo_vendor_manifest
+#
+# NOTE on escaping: rpm macro files unescape "\\X" to "X" and "%%" to "%"
+# when the macro body is expanded. So "${files%%,*}" below is bash
+# parameter expansion (strip the shortest suffix matching ",*") and
+# "%%s" is printf's "%s" — they are NOT typos. Real macro references
+# (%{sources}, %cargo_prep) stay single-% because they must expand at
+# macro-use time.
 
 %cargolock2rpm_prep\
 (\

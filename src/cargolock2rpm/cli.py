@@ -48,7 +48,13 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--lockfile", "-l", default="Cargo.lock", help="path to Cargo.lock (default: ./Cargo.lock)")
     gen.add_argument("--name", required=True, help="RPM-ish package name, used in generated file names")
     gen.add_argument("--version", required=True, help="package version")
-    gen.add_argument("--first-source", type=int, default=1, help="first SourceN index (default: 1)")
+    gen.add_argument("--first-source", type=int, default=3,
+                     help="first SourceN index for the crate list (default: 3; "
+                          "Source1/2 hold the checksums manifest and Cargo.lock copy)")
+    gen.add_argument("--spec-name-macro", default=None, metavar="MACRO",
+                     help="emit metadata Source lines as MACRO-%%{version}-... "
+                          "(e.g. '%%{pypi_name}') so they are static across updates; "
+                          "the on-disk file names must match the macro expansion")
     gen.add_argument("--output-dir", "-o", default=".", help="directory to write artifacts to (default: .)")
     gen.add_argument("--skip", action="append", default=[], type=_skip, metavar="NAME[=VERSION]",
                      help="exclude a crate from vendoring (repeatable)")
@@ -73,7 +79,10 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--lockfile", "-l", required=True, help="Cargo.lock of the new version")
     u.add_argument("--name", required=True, help="RPM-ish package name")
     u.add_argument("--version", required=True, help="new package version")
-    u.add_argument("--first-source", type=int, default=1, help="first SourceN index (default: 1)")
+    u.add_argument("--first-source", type=int, default=3,
+                   help="first SourceN index for the crate list (default: 3)")
+    u.add_argument("--spec-name-macro", default=None, metavar="MACRO",
+                   help="emit metadata Source lines as MACRO-%%{version}-... (e.g. '%%{pypi_name}')")
 
     v = sub.add_parser("verify", help="verify an existing directory of .crate files against a manifest")
     v.add_argument("manifest", help="path to *-cargo-checksums.txt")
@@ -94,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
             pkg_name=args.name,
             pkg_version=args.version,
             first_source=args.first_source,
+            spec_name_macro=args.spec_name_macro,
             skips=skips,
             git_deps=git_deps,
             ignore_git_deps=args.ignore_git_deps,
@@ -124,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
             pkg_name=args.name,
             pkg_version=args.version,
             first_source=args.first_source,
+            spec_name_macro=args.spec_name_macro,
         )
         changed = update_spec_sources(args.spec, result.sources)
         print("spec updated" if changed else "spec already up to date")

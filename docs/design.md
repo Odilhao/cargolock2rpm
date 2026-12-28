@@ -18,9 +18,14 @@ updates automatic and reviewable. cargolock2rpm does the same for Cargo.lock.
 2. Cargo.lock pins every crate with an sha256 — this is the integrity
    manifest for free (npm2rpm needs package-lock.json; cargo already ships
    it inside the sdist).
-3. Fedora's `%cargo_prep -v <dir>` (available EL9, EL10, rawhide — verified
-   in c9s/c10s `macros.rust-toolset`) consumes an assembled vendor directory,
+3. Fedora's `%cargo_prep -v <dir>` consumes an assembled vendor directory,
    so we reuse all upstream macro machinery and only add the assembly step.
+   (Source of truth for availability is the *shipped buildroot content*,
+   verified on real errata: EL9 `rust-toolset 1.97.1-4.el9_9` and EL10
+   `rust-toolset-srpm-macros 1.97.1-5.el10_3` both provide `%cargo_prep -v`
+   and `%cargo_vendor_manifest` — confirmed by the PR-CI scratch builds.
+   Public c9s/c10s git branches carry the same macros today, but branch
+   content can lag or diverge from shipped errata; don't rely on it.)
 4. `for src in %{sources}` is a proven EL9/EL10 rpm idiom (used by
    nodejs-babel-core et al. in production) to iterate all SourceN in %prep.
 
