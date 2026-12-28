@@ -13,8 +13,6 @@ downstream_package_name: cargolock2rpm-macros
 actions:
   get-current-version:
     - bash -c 'git describe --tags --abbrev=0 | sed s/^v//'
-
-actions:
   create-archive:
     - bash -c 'V=$(grep -m1 "^Version:" rpm/cargolock2rpm-macros.spec | awk "{print \$2}"); git archive --format=tar.gz --prefix=cargolock2rpm-$V/ -o cargolock2rpm-$V.tar.gz HEAD'
     - bash -c 'ls -1t cargolock2rpm-*.tar.gz | head -n1'
